@@ -104,21 +104,15 @@ jobs:
               'ZGlmZiAtLWdpdCBhL2NyYXRlcy9tZXRhbDJ2dWxrYW4tcnVudGltZS9zcmMvY29waWVkLnJzIGIvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKaW5kZXggZDMwM2Y5My4uNGMxNzc5ZCAxMDA2NDQKLS0tIGEvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKKysrIGIvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKQEAgLTI3MDAsOCArMjcwMCwxNCBAQCBwdWIoY3JhdGUpIGZuIHJlYWRfcGFnZXMocGFnZXM6IE5vbk51bGw8dTg+LCBpbnRvOiAmbXV0IFt1OF0pIC0+IGJvb2wgewogCiAvLy8gW2ByZWFkX3BhZ2VzYF0gb24gV2luZG93czogYFJlYWRQcm9jZXNzTWVtb3J5YCBvZiB0aGUgcHJvY2VzcydzIG93biBwYWdlcywgd2hpY2ggYW5zd2VycyBhCiAvLy8gcGFnZSBpdCBjYW5ub3QgcmVhZCB3aXRoIGEgZmFpbHVyZS4KKyNbY2ZnKG5vdChhbnkodGFyZ2V0X29zID0gImxpbnV4IiwgdGFyZ2V0X29zID0gIm1hY29zIikpKV0KK3B1YihjcmF0ZSkgZm4gcmVhZF9wYWdlcyhfcGFnZXM6IE5vbk51bGw8dTg+LCBfaW50bzogJm11dCBbdThdKSAtPiBib29sIHsKKyAgICBmYWxzZQorfQorCisjW2FsbG93KGRlYWRfY29kZSldCiAjW2NmZyh3aW5kb3dzKV0KLXB1YihjcmF0ZSkgZm4gcmVhZF9wYWdlcyhwYWdlczogTm9uTnVsbDx1OD4sIGludG86ICZtdXQgW3U4XSkgLT4gYm9vbCB7CitmbiByZWFkX3BhZ2VzX3dpbmRvd3MocGFnZXM6IE5vbk51bGw8dTg+LCBpbnRvOiAmbXV0IFt1OF0pIC0+IGJvb2wgewogICAgIHVzZSB3aW5kb3dzX3N5czo6V2luMzI6OlN5c3RlbTo6RGlhZ25vc3RpY3M6OkRlYnVnOjpSZWFkUHJvY2Vzc01lbW9yeTsKICAgICB1c2Ugd2luZG93c19zeXM6OldpbjMyOjpTeXN0ZW06OlRocmVhZGluZzo6R2V0Q3VycmVudFByb2Nlc3M7CiAgICAgbGV0IG11dCByZWFkID0gMDsK'))
           script = pathlib.Path('UniXNU/scripts/build-adreno-metal-bridge.py')
           text = script.read_text()
-          if '0065-read-pages-fallback.patch' in text:
-              print('0065 already registered')
-          elif "'0064-copies-leave-unreachable-pages-alone.patch']]" in text:
-              old = "'0064-copies-leave-unreachable-pages-alone.patch']]"
-              new = "'0064-copies-leave-unreachable-pages-alone.patch',
-    '0065-read-pages-fallback.patch']]"
-              script.write_text(text.replace(old, new, 1))
-          else:
-              anchor = "PATCHES = [ROOT / 'drivers/AdrenoMetal/bridge/patches' / name for name in [
-]]"
-              assert anchor in text, 'upstream patch list changed; inspect before editing'
-              replacement = "PATCHES = [ROOT / 'drivers/AdrenoMetal/bridge/patches' / name for name in [
-    '0065-read-pages-fallback.patch',
-]]"
-              script.write_text(text.replace(anchor, replacement, 1))
+          if '0065-read-pages-fallback.patch' not in text:
+              anchor = "PATCHES = [ROOT / 'drivers/AdrenoMetal/bridge/patches' / name for name in ["
+              start = text.index(anchor) + len(anchor)
+              end = text.index(']]', start)
+              entries = text[start:end]
+              if '0064-copies-leave-unreachable-pages-alone.patch' not in entries:
+                  assert entries.strip() == '', 'unexpected upstream patch list'
+              text = text[:end] + chr(10) + "    '0065-read-pages-fallback.patch'," + text[end:]
+              script.write_text(text)
           print('recorded 0065 into UniXNU source tree and builder chain')
           PY
 
