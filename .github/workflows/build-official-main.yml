@@ -1,5 +1,5 @@
 name: build official main normal image
-true:
+on:
   workflow_dispatch: null
 permissions:
   contents: read
