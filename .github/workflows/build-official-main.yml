@@ -23,9 +23,11 @@ jobs:
     - name: checkout official device main
       uses: actions/checkout@v4
       with:
-        repository: UniXNU/UniXNU-sheng
+        repository: yeyingjun-codes/UniXNU-sheng
+        ref: main-27-build
         path: device
         submodules: recursive
+        token: ${{ secrets.GHTOKEN }}
     - name: checkout official UniXNU main
       uses: actions/checkout@v4
       with:
