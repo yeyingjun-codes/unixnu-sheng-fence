@@ -18,6 +18,8 @@ jobs:
       GIT_RETRY_DELAY: '5'
       GIT_TERMINAL_PROMPT: '0'
     steps:
+    - name: checkout fence (helper scripts)
+      uses: actions/checkout@v4
     - name: checkout official device main
       uses: actions/checkout@v4
       with:
