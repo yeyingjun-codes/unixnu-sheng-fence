@@ -1,5 +1,5 @@
 name: build official main normal image
-on:
+true:
   workflow_dispatch: null
 permissions:
   contents: read
@@ -14,6 +14,9 @@ jobs:
       UNIXNU_UNIQUE_CHIP_ID: 9732b499
       INIT_DATA: 'true'
       OS_PROFILE: '27'
+      GIT_RETRY_COUNT: '5'
+      GIT_RETRY_DELAY: '5'
+      GIT_TERMINAL_PROMPT: '0'
     steps:
     - name: checkout official device main
       uses: actions/checkout@v4
