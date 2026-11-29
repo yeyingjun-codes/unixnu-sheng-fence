@@ -1,5 +1,5 @@
 name: build official main normal image
-on:
+true:
   workflow_dispatch: null
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
         test -f UniXNU/drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm'
     - name: package official normal image
       working-directory: device
-      run: "scripts/package.sh --os \"$OS_PROFILE\" --uefi ../uefi-sheng --init-data --check\npython3 - <<'PY'\nimport pathlib\ncandidates = [pathlib.Path('UniXNU/drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm')]\nassert len(candidates) == 1, candidates\np = candidates[0]\ntext = p.read_text()\nold = ' if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures|MTLBarrierScopeRenderTargets)) {'\nnew = '''#if TARGET_OS_IOS\n if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures)) {\n#else\n''' + old + '''\n#endif'''\nassert text.count(old) == 1\np.write_text(text.replace(old, new, 1))\nprint('fixed iOS Metal scope in generated tree:', p)\nPY\nscripts/package.sh --os \"$OS_PROFILE\" --uefi ../uefi-sheng --init-data\n"
+      run: "scripts/package.sh --os \"$OS_PROFILE\" --uefi ../uefi-sheng --init-data --check\ngit -C UniXNU submodule update --init --force --depth 1 drivers/AdrenoMetal\nls -la UniXNU/drivers/AdrenoMetal\npython3 - <<'PY'\nimport pathlib\ncandidates = [pathlib.Path('UniXNU/drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm')]\nassert len(candidates) == 1, candidates\np = candidates[0]\ntext = p.read_text()\nold = ' if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures|MTLBarrierScopeRenderTargets)) {'\nnew = '''#if TARGET_OS_IOS\n if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures)) {\n#else\n''' + old + '''\n#endif'''\nassert text.count(old) == 1\np.write_text(text.replace(old, new, 1))\nprint('fixed iOS Metal scope in generated tree:', p)\nPY\nscripts/package.sh --os \"$OS_PROFILE\" --uefi ../uefi-sheng --init-data\n"
     - name: installation seed backup
       if: always() && hashFiles('UniXNU/out/sheng/*/sheng_ipados27/runtime/data.dbr') != ''
       uses: actions/upload-artifact@v4
