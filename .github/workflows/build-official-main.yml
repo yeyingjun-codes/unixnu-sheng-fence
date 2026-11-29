@@ -1,162 +1,84 @@
 name: build official main normal image
-
-on:
-  workflow_dispatch:
-
+true:
+  workflow_dispatch: null
 permissions:
   contents: read
-
 concurrency:
   group: official-main-normal-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   package:
     runs-on: macos-15
     timeout-minutes: 360
     env:
       UNIXNU_UNIQUE_CHIP_ID: 9732b499
-      INIT_DATA: "true"
-      OS_PROFILE: "27"
+      INIT_DATA: 'true'
+      OS_PROFILE: '27'
     steps:
-      - name: checkout official device main
-        uses: actions/checkout@v4
-        with:
-          repository: UniXNU/UniXNU-sheng
-          path: device
-          submodules: recursive
+    - name: checkout official device main
+      uses: actions/checkout@v4
+      with:
+        repository: UniXNU/UniXNU-sheng
+        path: device
+        submodules: recursive
+    - name: checkout official UniXNU main
+      uses: actions/checkout@v4
+      with:
+        repository: UniXNU/UniXNU
+        path: UniXNU
+        submodules: recursive
+    - name: checkout official UEFI sheng
+      uses: actions/checkout@v4
+      with:
+        repository: UniXNU/uefi-sheng
+        path: uefi-sheng
+        submodules: recursive
+    - name: tools
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      run: "set -x\nbrew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup blacktop/tap/ipsw\n{\n  echo \"$HOME/.cargo/bin\"\n  echo \"/opt/homebrew/opt/llvm/bin\"\n  echo \"/opt/homebrew/opt/lld/bin\"\n  echo \"/opt/homebrew/opt/bison/bin\"\n} >> \"$GITHUB_PATH\"\nrustup toolchain install 1.98.0 --profile minimal --component rust-src\nrustc --version\ncargo --version\nok=1\nfor t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \\\n         mformat mcopy ipsw; do\n  printf \"TOOL %s = \" \"$t\"; command -v \"$t\" || { echo \"MISSING $t\"; ok=0; }\ndone\nfor t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do\n  [ -f \"/opt/homebrew/opt/llvm/bin/$t\" ] || [ -f \"/opt/homebrew/opt/lld/bin/$t\" ] || { echo \"missing tool: $t\"; ok=0; }\ndone\necho \"tool_check_ok=$ok\"\n[ \"$ok\" = 1 ]\n"
+    - name: platform seed
+      run: "if ! [[ \"$UNIXNU_UNIQUE_CHIP_ID\" =~ ^[0-9a-fA-F]{8}$ ]]; then\n  echo 'Invalid UNIXNU_UNIQUE_CHIP_ID' >&2\n  exit 1\nfi\necho \"platform seed present (8 hex digits)\"\n"
+    - name: force Android boot header v3 for sheng ABL
+      working-directory: device
+      run: "python3 - <<'PY'\nimport pathlib, tomllib\npath = pathlib.Path('board.toml')\ntext = path.read_text()\nmarker = '[\"bootimg\".\"image\"]\\n'\nassert marker in text\nif 'header_version' not in text:\n    text = text.replace(marker, marker + 'header_version = 3\\n', 1)\n    path.write_text(text)\ndata = tomllib.loads(path.read_text())\nassert data['bootimg']['image']['header_version'] == 3\nprint('header_version = 3')\nPY\n"
+    - name: package official normal image
+      working-directory: device
+      run: 'scripts/package.sh --os "$OS_PROFILE" --uefi ../uefi-sheng --init-data
 
-      - name: checkout official UniXNU main
-        uses: actions/checkout@v4
-        with:
-          repository: UniXNU/UniXNU
-          path: UniXNU
-          submodules: recursive
+        '
+    - name: installation seed backup
+      if: always() && hashFiles('UniXNU/out/sheng/*/sheng_ipados27/runtime/data.dbr') != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: official-main-installation-seed-${{ github.run_id }}
+        retention-days: 30
+        path: 'UniXNU/out/sheng/*/sheng_ipados27/runtime/data.dbr
 
-      - name: checkout official UEFI sheng
-        uses: actions/checkout@v4
-        with:
-          repository: UniXNU/uefi-sheng
-          path: uefi-sheng
-          submodules: recursive
+          UniXNU/out/sheng/*/sheng_ipados27/runtime/inputs.json
 
-      - name: tools
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          set -x
-          brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup blacktop/tap/ipsw
-          {
-            echo "$HOME/.cargo/bin"
-            echo "/opt/homebrew/opt/llvm/bin"
-            echo "/opt/homebrew/opt/lld/bin"
-            echo "/opt/homebrew/opt/bison/bin"
-          } >> "$GITHUB_PATH"
-          rustup toolchain install 1.98.0 --profile minimal --component rust-src
-          rustc --version
-          cargo --version
-          ok=1
-          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy ipsw; do
-            printf "TOOL %s = " "$t"; command -v "$t" || { echo "MISSING $t"; ok=0; }
-          done
-          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
-            [ -f "/opt/homebrew/opt/llvm/bin/$t" ] || [ -f "/opt/homebrew/opt/lld/bin/$t" ] || { echo "missing tool: $t"; ok=0; }
-          done
-          echo "tool_check_ok=$ok"
-          [ "$ok" = 1 ]
+          '
+    - name: build logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: official-main-build-logs-${{ github.run_id }}
+        retention-days: 30
+        if-no-files-found: warn
+        path: UniXNU/out/sheng/*/sheng_ipados27/logs/**
+    - name: images
+      uses: actions/upload-artifact@v4
+      with:
+        name: official-main-images-${{ github.run_id }}
+        retention-days: 30
+        if-no-files-found: error
+        path: 'UniXNU/out/sheng/*/sheng_ipados27/boot/boot.img
 
-      - name: platform seed
-        run: |
-          if ! [[ "$UNIXNU_UNIQUE_CHIP_ID" =~ ^[0-9a-fA-F]{8}$ ]]; then
-            echo 'Invalid UNIXNU_UNIQUE_CHIP_ID' >&2
-            exit 1
-          fi
-          echo "platform seed present (8 hex digits)"
+          UniXNU/out/sheng/*/sheng_ipados27/payload/payload.img
 
-      - name: force Android boot header v3 for sheng ABL
-        working-directory: device
-        run: |
-          python3 - <<'PY'
-          import pathlib, tomllib
-          path = pathlib.Path('board.toml')
-          text = path.read_text()
-          marker = '["bootimg"."image"]\n'
-          assert marker in text
-          if 'header_version' not in text:
-              text = text.replace(marker, marker + 'header_version = 3\n', 1)
-              path.write_text(text)
-          data = tomllib.loads(path.read_text())
-          assert data['bootimg']['image']['header_version'] == 3
-          print('header_version = 3')
-          PY
+          UniXNU/out/sheng/*/sheng_ipados27/kernel/kernel.macho
 
-      - name: record read_pages fallback patch into UniXNU source tree
-        run: |
-          python3 - <<'PY'
-          import base64, pathlib
-          # Write 0065 into the UniXNU SOURCE tree (not the regenerated out/.../tree),
-          # so every package run rebuilds the working tree with the patch already present.
-          patch = pathlib.Path('UniXNU/drivers/AdrenoMetal/bridge/patches/0065-read-pages-fallback.patch')
-          patch.parent.mkdir(parents=True, exist_ok=True)
-          patch.write_bytes(base64.b64decode(
-              'ZGlmZiAtLWdpdCBhL2NyYXRlcy9tZXRhbDJ2dWxrYW4tcnVudGltZS9zcmMvY29waWVkLnJzIGIvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKaW5kZXggZDMwM2Y5My4uNGMxNzc5ZCAxMDA2NDQKLS0tIGEvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKKysrIGIvY3JhdGVzL21ldGFsMnZ1bGthbi1ydW50aW1lL3NyYy9jb3BpZWQucnMKQEAgLTI3MDAsOCArMjcwMCwxNCBAQCBwdWIoY3JhdGUpIGZuIHJlYWRfcGFnZXMocGFnZXM6IE5vbk51bGw8dTg+LCBpbnRvOiAmbXV0IFt1OF0pIC0+IGJvb2wgewogCiAvLy8gW2ByZWFkX3BhZ2VzYF0gb24gV2luZG93czogYFJlYWRQcm9jZXNzTWVtb3J5YCBvZiB0aGUgcHJvY2VzcydzIG93biBwYWdlcywgd2hpY2ggYW5zd2VycyBhCiAvLy8gcGFnZSBpdCBjYW5ub3QgcmVhZCB3aXRoIGEgZmFpbHVyZS4KKyNbY2ZnKG5vdChhbnkodGFyZ2V0X29zID0gImxpbnV4IiwgdGFyZ2V0X29zID0gIm1hY29zIikpKV0KK3B1YihjcmF0ZSkgZm4gcmVhZF9wYWdlcyhfcGFnZXM6IE5vbk51bGw8dTg+LCBfaW50bzogJm11dCBbdThdKSAtPiBib29sIHsKKyAgICBmYWxzZQorfQorCisjW2FsbG93KGRlYWRfY29kZSldCiAjW2NmZyh3aW5kb3dzKV0KLXB1YihjcmF0ZSkgZm4gcmVhZF9wYWdlcyhwYWdlczogTm9uTnVsbDx1OD4sIGludG86ICZtdXQgW3U4XSkgLT4gYm9vbCB7CitmbiByZWFkX3BhZ2VzX3dpbmRvd3MocGFnZXM6IE5vbk51bGw8dTg+LCBpbnRvOiAmbXV0IFt1OF0pIC0+IGJvb2wgewogICAgIHVzZSB3aW5kb3dzX3N5czo6V2luMzI6OlN5c3RlbTo6RGlhZ25vc3RpY3M6OkRlYnVnOjpSZWFkUHJvY2Vzc01lbW9yeTsKICAgICB1c2Ugd2luZG93c19zeXM6OldpbjMyOjpTeXN0ZW06OlRocmVhZGluZzo6R2V0Q3VycmVudFByb2Nlc3M7CiAgICAgbGV0IG11dCByZWFkID0gMDsK'))
-          script = pathlib.Path('UniXNU/scripts/build-adreno-metal-bridge.py')
-          text = script.read_text()
-          if '0065-read-pages-fallback.patch' not in text:
-              anchor = "PATCHES = [ROOT / 'drivers/AdrenoMetal/bridge/patches' / name for name in ["
-              start = text.index(anchor) + len(anchor)
-              end = text.index(']]', start)
-              entries = text[start:end]
-              if '0064-copies-leave-unreachable-pages-alone.patch' not in entries:
-                  assert entries.strip() == '', 'unexpected upstream patch list'
-              text = text[:end] + chr(10) + "    '0065-read-pages-fallback.patch'," + text[end:]
-              script.write_text(text)
-          print('recorded 0065 into UniXNU source tree and builder chain')
-          PY
+          UniXNU/out/sheng/*/sheng_ipados27/package.manifest.json
 
-      - name: package official normal image
-        working-directory: device
-        run: |
-          scripts/package.sh --os "$OS_PROFILE" --uefi ../uefi-sheng --init-data
-
-      - name: registered read_pages patch
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: official-main-read-pages-patch-${{ github.run_id }}
-          retention-days: 30
-          if-no-files-found: warn
-          path: UniXNU/drivers/AdrenoMetal/bridge/patches/0065-read-pages-fallback.patch
-
-      - name: installation seed backup
-        if: always() && hashFiles('UniXNU/out/sheng/*/sheng_ipados27/runtime/data.dbr') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: official-main-installation-seed-${{ github.run_id }}
-          retention-days: 30
-          path: |
-            UniXNU/out/sheng/*/sheng_ipados27/runtime/data.dbr
-            UniXNU/out/sheng/*/sheng_ipados27/runtime/inputs.json
-
-      - name: build logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: official-main-build-logs-${{ github.run_id }}
-          retention-days: 30
-          if-no-files-found: warn
-          path: UniXNU/out/sheng/*/sheng_ipados27/logs/**
-
-      - name: images
-        uses: actions/upload-artifact@v4
-        with:
-          name: official-main-images-${{ github.run_id }}
-          retention-days: 30
-          if-no-files-found: error
-          path: |
-            UniXNU/out/sheng/*/sheng_ipados27/boot/boot.img
-            UniXNU/out/sheng/*/sheng_ipados27/payload/payload.img
-            UniXNU/out/sheng/*/sheng_ipados27/kernel/kernel.macho
-            UniXNU/out/sheng/*/sheng_ipados27/package.manifest.json
+          '
