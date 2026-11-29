@@ -1,5 +1,5 @@
 name: build official main normal image
-on:
+true:
   workflow_dispatch: null
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
       working-directory: device
       run: "python3 - <<'PY'\nimport pathlib, tomllib\npath = pathlib.Path('board.toml')\ntext = path.read_text()\nmarker = '[\"bootimg\".\"image\"]\\n'\nassert marker in text\nif 'header_version' not in text:\n    text = text.replace(marker, marker + 'header_version = 3\\n', 1)\n    path.write_text(text)\ndata = tomllib.loads(path.read_text())\nassert data['bootimg']['image']['header_version'] == 3\nprint('header_version = 3')\nPY\n"
     - name: fix iOS-only Metal barrier scope in generated tree
-      run: "python3 - <<'PY'\nimport pathlib\ncandidates = list(pathlib.Path('UniXNU/out/sheng').glob('*/sheng_ipados27/tree/drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm'))\nassert len(candidates) == 1, candidates\np = candidates[0]\ntext = p.read_text()\nold = ' if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures|MTLBarrierScopeRenderTargets)) {'\nnew = '#if TARGET_OS_IOS\n if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures)) {\n#else\n' + old + '\n#endif'\nassert text.count(old) == 1\np.write_text(text.replace(old, new, 1))\nprint('fixed iOS Metal scope in generated tree:', p)\nPY"
+      run: "python3 - <<'PY'\nimport pathlib\ncandidates = list(pathlib.Path('UniXNU/out/sheng').glob('*/sheng_ipados27/tree/drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm'))\nassert len(candidates) == 1, candidates\np = candidates[0]\ntext = p.read_text()\nold = ' if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures|MTLBarrierScopeRenderTargets)) {'\nnew = '''#if TARGET_OS_IOS\n if(scope&~(MTLBarrierScopeBuffers|MTLBarrierScopeTextures)) {\n#else\n''' + old + '''\n#endif'''\nassert text.count(old) == 1\np.write_text(text.replace(old, new, 1))\nprint('fixed iOS Metal scope in generated tree:', p)\nPY"
     - name: package official normal image
       working-directory: device
       run: 'scripts/package.sh --os "$OS_PROFILE" --uefi ../uefi-sheng --init-data
